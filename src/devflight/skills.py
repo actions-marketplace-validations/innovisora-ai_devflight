@@ -84,6 +84,13 @@ def _plain_file(path: Path) -> bool:
     return mode is not None and stat.S_ISREG(mode)
 
 
+def _odd(path: Path, want_dir: bool) -> bool:
+    """True when something exists here but is a link or another non-plain entry."""
+    if _mode(path) is None:
+        return False
+    return not (_plain_dir(path) if want_dir else _plain_file(path))
+
+
 def _names(path: Path, limit: int) -> tuple[list[str], bool]:
     """Up to `limit` entry names, sorted, and whether the listing was cut short or failed."""
     try:
@@ -134,11 +141,9 @@ class _Skill:
     def scripts_in(self, folder: Path, relative: str) -> list[str]:
         names, cut = _names(folder, MAX_FILES_PER_DIR)
         self.note(cut)
-        return [
-            f"{relative}/{name}"
-            for name in names
-            if name.lower().endswith(SCRIPT_SUFFIXES) and _plain_file(folder / name)
-        ]
+        scripts = [name for name in names if name.lower().endswith(SCRIPT_SUFFIXES)]
+        self.note(any(_odd(folder / name, want_dir=False) for name in scripts))
+        return [f"{relative}/{name}" for name in scripts if _plain_file(folder / name)]
 
 
 def _packages(node_modules: Path, skill: _Skill):
@@ -148,12 +153,16 @@ def _packages(node_modules: Path, skill: _Skill):
     skill.note(cut)
     for name in names:
         path = node_modules / name
-        if name.startswith(".") or not _plain_dir(path):
+        if name.startswith("."):
+            continue
+        if not _plain_dir(path):
+            skill.note(_odd(path, want_dir=True))
             continue
         children = [(name,)]
         if name.startswith("@"):
             scoped, cut = _names(path, MAX_PACKAGES)
             skill.note(cut)
+            skill.note(any(_odd(path / child, want_dir=True) for child in scoped))
             children = [(name, child) for child in scoped if _plain_dir(path / child)]
         for parts in children:
             count += 1
@@ -165,6 +174,9 @@ def _packages(node_modules: Path, skill: _Skill):
 
 def _scan_skill(root: Path, folder: Path, relative: str, summary: SkillRoot, read: bool):
     skill = _Skill(root)
+    skill.note(_odd(folder / "SKILL.md", want_dir=False))
+    skill.note(_odd(folder / "node_modules", want_dir=True))
+    skill.note(_odd(folder / "scripts", want_dir=True))
     if read and _plain_file(folder / "SKILL.md"):
         text = skill.read(f"{relative}/SKILL.md") or b""
         front = _front_matter(text)
@@ -185,6 +197,7 @@ def _scan_skill(root: Path, folder: Path, relative: str, summary: SkillRoot, rea
                 undeclared = True
             if read:
                 base = "/".join((relative, "node_modules", *parts))
+                skill.note(any(_odd(package / name, want_dir=False) for name in code))
                 for name in code:
                     if _plain_file(package / name):
                         loader = skill.is_loader(f"{base}/{name}") or loader
@@ -203,14 +216,20 @@ def scan_skills(root: Path, *, read_contents: bool = False) -> list[SkillRoot]:
     results: list[SkillRoot] = []
     for skill_root in SKILL_ROOTS:
         parts = skill_root.split("/")
-        if not all(_plain_dir(root.joinpath(*parts[: i + 1])) for i in range(len(parts))):
-            continue  # missing, or a link somewhere on the way: not followed
+        steps = [root.joinpath(*parts[: i + 1]) for i in range(len(parts))]
+        if not all(_plain_dir(step) for step in steps):
+            if any(_odd(step, want_dir=True) for step in steps):
+                # A link on the way: never followed, but an agent may follow it.
+                results.append(SkillRoot(skill_root, incomplete=1))
+            continue
         base = root.joinpath(*parts)
         summary = SkillRoot(skill_root)
         names, cut = _names(base, MAX_SKILLS)
         summary.incomplete += cut
         for name in names:
             folder = base / name
+            if _odd(folder, want_dir=True) and not _plain_file(folder):
+                summary.incomplete += 1
             if _plain_dir(folder):
                 summary.skills += 1
                 _scan_skill(root, folder, f"{skill_root}/{name}", summary, read_contents)

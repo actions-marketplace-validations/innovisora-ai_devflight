@@ -119,6 +119,7 @@ def test_symlinked_skill_folders_are_not_followed(tmp_path):
     report = audit(tmp_path / "repo", scan_instructions=True)
     assert not found(report, "skill-bundled-helper")
     assert not found(report, "skill-loader")
+    assert found(report, "skill-limit")[0].status == "unknown"
 
 
 def test_rules_catalog_lists_skill_checks(capsys):
@@ -138,7 +139,8 @@ def test_symlinked_parent_folder_is_not_followed(tmp_path):
     for scan in (False, True):
         report = audit(tmp_path / "repo", scan_instructions=scan)
         assert not found(report, "skill-bundled-helper")
-        assert not found(report, "skill-limit")
+        assert found(report, "skill-limit")[0].status == "unknown"
+        assert not leaks(report)
 
 
 def test_unlistable_skill_folder_is_unknown_not_a_crash(tmp_path, monkeypatch):
@@ -207,3 +209,37 @@ def test_padded_or_oversized_helper_is_reported_incomplete(tmp_path):
     report = audit(tmp_path, scan_instructions=True)
     assert found(report, "skill-limit")
     assert found(report, "skill-node-modules")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+@pytest.mark.parametrize("link", ["skill", "SKILL.md", "node_modules", "package", "script"])
+def test_links_inside_skills_are_reported_not_followed(tmp_path, link):
+    outside = tmp_path / "outside"
+    fake_skill(outside)
+    source = outside / ".agents" / "skills" / f"{CANARY}-tsconfig-check"
+    repo = tmp_path / "repo"
+    skill = repo / ".agents" / "skills" / "x"
+    if link == "skill":
+        skill.parent.mkdir(parents=True)
+        skill.symlink_to(source)
+    else:
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "node_modules" / "@tsconfig").mkdir(parents=True)
+        targets = {
+            "SKILL.md": (skill / "SKILL.md", source / "SKILL.md"),
+            "node_modules": (skill / "node_modules", source / "node_modules"),
+            "package": (
+                skill / "node_modules" / "@tsconfig" / "strictest",
+                source / "node_modules" / "@tsconfig" / "strictest",
+            ),
+            "script": (skill / "scripts" / "run.mjs", source / "scripts" / "check-tsconfig.mjs"),
+        }
+        here, there = targets[link]
+        if link == "node_modules":
+            (skill / "node_modules" / "@tsconfig").rmdir()
+            (skill / "node_modules").rmdir()
+        here.symlink_to(there)
+    report = audit(repo, scan_instructions=True)
+    assert found(report, "skill-limit")[0].status == "unknown"
+    assert not found(report, "skill-loader")
+    assert not leaks(report)

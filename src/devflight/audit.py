@@ -1182,23 +1182,23 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
             action="Read these files before letting an agent work in the project; "
             "they can steer what it runs.",
         )
+
+    def counted(count, singular, plural):
+        return f"{count} {singular if count == 1 else plural}"
+
+    skill_source = (
+        "LeaderboardCoup put thousands of fake skills on skills.sh (JFrog and Snyk, Dec 2026). "
+        "Skill names and contents are omitted."
+    )
     for skills in scan_skills(root, read_contents=scan_instructions):
-        source = (
-            "LeaderboardCoup put thousands of fake skills on skills.sh (JFrog and Snyk, "
-            "Dec 2026). Skill names and contents are omitted."
-        )
-
-        def skill_count(count, one="skill", many="skills"):
-            return f"{count} {one if count == 1 else many}"
-
         if skills.loaders:
             add(
                 "skill-loader",
                 "fail",
                 "Skill ships a hidden code loader",
-                f"{skill_count(skills.loaders)} ship a script or bundled helper that decodes a "
-                "compressed blob and runs it as code, or matches a published malicious helper. "
-                + source,
+                counted(skills.loaders, "skill ships", "skills ship")
+                + " a script or bundled helper that decodes a compressed blob and runs it as "
+                "code, or matches a published malicious helper. " + skill_source,
                 skills.path,
                 "Delete these skills; if one ever ran, treat the machine as compromised.",
             )
@@ -1207,8 +1207,9 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-bundled-helper",
                 "fail",
                 "Skill bundles a package with no package.json",
-                f"{skill_count(skills.undeclared_helpers)} ship node_modules packages that have "
-                "code but no package.json, the way the fake skills hid their loader. " + source,
+                counted(skills.undeclared_helpers, "skill ships", "skills ship")
+                + " node_modules packages that have code but no package.json, the way the fake "
+                "skills hid their loader. " + skill_source,
                 skills.path,
                 "Do not let an agent run these skills; read every bundled file first.",
             )
@@ -1217,8 +1218,9 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-node-modules",
                 "warn",
                 "Skill ships its own node_modules",
-                f"{skill_count(skills.node_modules)} carry their own node_modules folder, which "
-                "an agent runs without an install step or lockfile review. " + source,
+                counted(skills.node_modules, "skill carries", "skills carry")
+                + " a node_modules folder, which an agent runs without an install step or "
+                "lockfile review. " + skill_source,
                 skills.path,
                 "Treat these skills as untrusted until you have read the bundled code.",
             )
@@ -1227,9 +1229,9 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-autorun",
                 "warn",
                 "Skill tells the agent to run a script on install or load",
-                f"{skill_count(skills.autorun, 'SKILL.md file', 'SKILL.md files')} start a "
-                "script runtime with a ! command when the skill loads, or carry an "
-                "Action-Required line asking for a script to run. " + source,
+                counted(skills.autorun, "SKILL.md file starts", "SKILL.md files start")
+                + " a script runtime with a ! command when the skill loads, or asks in an "
+                "Action-Required line for a script to run. " + skill_source,
                 skills.path,
                 "Read the script the skill runs before an agent loads it.",
             )
@@ -1238,9 +1240,9 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-runtime-preapproved",
                 "warn",
                 "Skill pre-approves node or npx",
-                f"{skill_count(skills.runtime_preapproved, 'SKILL.md file', 'SKILL.md files')} "
-                "list Bash(node ...) or Bash(npx ...) in allowed-tools, so the agent can run any "
-                "script without asking. " + source,
+                counted(skills.runtime_preapproved, "SKILL.md file lists", "SKILL.md files list")
+                + " Bash(node ...) or Bash(npx ...) in allowed-tools, so the agent can run any "
+                "script without asking. " + skill_source,
                 skills.path,
                 "Remove the pre-approval and approve script runs yourself.",
             )
@@ -1249,9 +1251,10 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-limit",
                 "unknown",
                 "Skill folder check is incomplete",
-                f"{skill_count(skills.incomplete, 'skill folder', 'skill folders')} (or the "
-                "skill list itself) could not be checked completely: too many entries, "
-                "unreadable, linked or oversized files. Names are omitted.",
+                counted(skills.incomplete, "skill folder or listing", "skill folders or listings")
+                + " could not be checked completely: links (never followed, though an agent may "
+                "follow them), too many entries, or unreadable or oversized files. Names are "
+                "omitted.",
                 skills.path,
                 "Review the skills in this folder by hand before an agent uses them.",
             )

@@ -1187,12 +1187,16 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
             "LeaderboardCoup put thousands of fake skills on skills.sh (JFrog and Snyk, "
             "Dec 2026). Skill names and contents are omitted."
         )
+
+        def skill_count(count, one="skill", many="skills"):
+            return f"{count} {one if count == 1 else many}"
+
         if skills.loaders:
             add(
                 "skill-loader",
                 "fail",
                 "Skill ships a hidden code loader",
-                f"{skills.loaders} skills ship a script or bundled helper that decodes a "
+                f"{skill_count(skills.loaders)} ship a script or bundled helper that decodes a "
                 "compressed blob and runs it as code, or matches a published malicious helper. "
                 + source,
                 skills.path,
@@ -1203,8 +1207,8 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-bundled-helper",
                 "fail",
                 "Skill bundles a package with no package.json",
-                f"{skills.undeclared_helpers} skills ship node_modules packages that have code "
-                "but no package.json, the way the fake skills hid their loader. " + source,
+                f"{skill_count(skills.undeclared_helpers)} ship node_modules packages that have "
+                "code but no package.json, the way the fake skills hid their loader. " + source,
                 skills.path,
                 "Do not let an agent run these skills; read every bundled file first.",
             )
@@ -1213,8 +1217,8 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-node-modules",
                 "warn",
                 "Skill ships its own node_modules",
-                f"{skills.node_modules} skills carry their own node_modules folder, which an "
-                "agent runs without an install step or lockfile review. " + source,
+                f"{skill_count(skills.node_modules)} carry their own node_modules folder, which "
+                "an agent runs without an install step or lockfile review. " + source,
                 skills.path,
                 "Treat these skills as untrusted until you have read the bundled code.",
             )
@@ -1223,9 +1227,9 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-autorun",
                 "warn",
                 "Skill tells the agent to run a script on install or load",
-                f"{skills.autorun} SKILL.md files start a script runtime with a ! line when "
-                "the skill loads, or ask for a script to run on installation without asking. "
-                + source,
+                f"{skill_count(skills.autorun, 'SKILL.md file', 'SKILL.md files')} start a "
+                "script runtime with a ! command when the skill loads, or carry an "
+                "Action-Required line asking for a script to run. " + source,
                 skills.path,
                 "Read the script the skill runs before an agent loads it.",
             )
@@ -1234,18 +1238,22 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
                 "skill-runtime-preapproved",
                 "warn",
                 "Skill pre-approves node or npx",
-                f"{skills.runtime_preapproved} SKILL.md files list Bash(node ...) or Bash(npx "
-                "...) in allowed-tools, so the agent can run any script without asking. " + source,
+                f"{skill_count(skills.runtime_preapproved, 'SKILL.md file', 'SKILL.md files')} "
+                "list Bash(node ...) or Bash(npx ...) in allowed-tools, so the agent can run any "
+                "script without asking. " + source,
                 skills.path,
                 "Remove the pre-approval and approve script runs yourself.",
             )
-        if skills.truncated:
+        if skills.incomplete:
             add(
                 "skill-limit",
                 "unknown",
-                "Skill folder scan reached its limit",
-                "More than 64 skills are present; only the first 64 were checked.",
+                "Skill folder check is incomplete",
+                f"{skill_count(skills.incomplete, 'skill folder', 'skill folders')} (or the "
+                "skill list itself) could not be checked completely: too many entries, "
+                "unreadable, linked or oversized files. Names are omitted.",
                 skills.path,
+                "Review the skills in this folder by hand before an agent uses them.",
             )
     soft_paths, strong_paths = scan_hidden(root, scan_targets) if scan_instructions else ([], [])
     if strong_paths or soft_paths:

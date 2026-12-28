@@ -111,7 +111,7 @@ MCP servers, build backends or project scripts. It checks a defined set of proje
 | Codex custom `model_providers` | A project that points model traffic at its own endpoint |
 | VS Code workspace settings and tasks (JSONC) | `chat.tools.autoApprove`, terminal auto-approve, automatic tasks and `runOn: folderOpen` |
 | Dev containers (`.devcontainer/devcontainer.json`, `.devcontainer.json`) | `initializeCommand` (runs on the host), privileged mode and lifecycle commands |
-| Fake agent skills (`.claude/skills`, `.agents/skills`, `.cursor/skills`, `.opencode/skills`) | Skills that bundle their own `node_modules`, or a package with code but no `package.json` (by name only); with `--scan-instructions`, hidden code loaders, `!` lines that run node or npx on load, install-time run orders and `allowed-tools` that pre-approve node or npx. Skill names and contents are never shown |
+| Fake agent skills (`.claude/skills`, `.agents/skills`, `.cursor/skills`, `.opencode/skills`) | Skills that bundle their own `node_modules`, or a package with code but no `package.json` (by name only); with `--scan-instructions`, hidden code loaders, `!` commands that start node, npx or another script runtime on load, `Action-Required` run orders and `allowed-tools` that pre-approve node or npx. Skill names and contents are never shown |
 | Hidden Unicode in agent instructions (opt-in: `--scan-instructions`) | Counts of bidi controls, tag characters and zero-width characters per file; the text is never printed |
 | npm install lifecycle hooks | Declared root hooks that can execute during installs; no script is run |
 | Python `backend-path` | Building may load repository code; the backend is not evaluated |

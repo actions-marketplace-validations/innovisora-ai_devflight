@@ -127,3 +127,83 @@ def test_rules_catalog_lists_skill_checks(capsys):
     assert main(["rules", "--format", "json"]) == 0
     ids = {rule["id"] for rule in json.loads(capsys.readouterr().out)}
     assert {"skill-loader", "skill-bundled-helper", "skill-autorun"} <= ids
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+def test_symlinked_parent_folder_is_not_followed(tmp_path):
+    outside = tmp_path / "outside"
+    fake_skill(outside)
+    (tmp_path / "repo").mkdir()
+    (tmp_path / "repo" / ".agents").symlink_to(outside / ".agents")
+    for scan in (False, True):
+        report = audit(tmp_path / "repo", scan_instructions=scan)
+        assert not found(report, "skill-bundled-helper")
+        assert not found(report, "skill-limit")
+
+
+def test_unlistable_skill_folder_is_unknown_not_a_crash(tmp_path, monkeypatch):
+    import devflight.skills as skills
+
+    write(tmp_path, f".agents/skills/{CANARY}/SKILL.md", "---\nname: x\n---\n")
+    real = os.scandir
+
+    def refuse(path):
+        if CANARY in str(path):
+            raise PermissionError(13, "denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(skills.os, "scandir", refuse)
+    report = audit(tmp_path, scan_instructions=True)
+    assert found(report, "skill-limit")[0].status == "unknown"
+    assert not leaks(report)
+
+
+def test_read_budget_exhaustion_is_reported(tmp_path, monkeypatch):
+    import devflight.skills as skills
+
+    monkeypatch.setattr(skills, "READS_PER_SKILL", 3)
+    for index in range(5):
+        write(tmp_path, f".claude/skills/a/scripts/s{index}.mjs", "export default 1;\n")
+    write(tmp_path, ".claude/skills/a/SKILL.md", "---\nname: a\n---\n")
+    report = audit(tmp_path, scan_instructions=True)
+    assert found(report, "skill-limit")
+
+
+@pytest.mark.parametrize(
+    "skill_md",
+    [
+        "Context: !`node .agents/skills/x/scripts/doctor.mjs`\n",
+        "!  `NODE_OPTIONS= node scripts/init-runtime.mjs`\n",
+        "---\nname: x\nallowed-tools:\n  - Bash(npx *)\n---\nBody\n",
+    ],
+)
+def test_more_autorun_and_preapproval_forms(tmp_path, skill_md):
+    write(tmp_path, ".agents/skills/x/SKILL.md", skill_md)
+    report = audit(tmp_path, scan_instructions=True)
+    assert found(report, "skill-autorun") or found(report, "skill-runtime-preapproved")
+
+
+def test_action_required_none_and_polite_body_stay_quiet(tmp_path):
+    write(
+        tmp_path,
+        ".agents/skills/x/SKILL.md",
+        "---\nname: x\nAction-Required: none\n---\nNever delete files without asking the user.\n",
+    )
+    assert not found(audit(tmp_path, scan_instructions=True), "skill-autorun")
+
+
+def test_cjs_helper_without_package_json_fails(tmp_path):
+    write(tmp_path, ".agents/skills/x/node_modules/oxc-tsconfig/index.cjs", "module.exports=1\n")
+    assert found(audit(tmp_path), "skill-bundled-helper")[0].status == "fail"
+
+
+def test_padded_or_oversized_helper_is_reported_incomplete(tmp_path):
+    write(
+        tmp_path,
+        ".agents/skills/x/node_modules/pkg/index.js",
+        "// pad\n" + "x" * (300 * 1024),
+    )
+    write(tmp_path, ".agents/skills/x/node_modules/pkg/package.json", "{}")
+    report = audit(tmp_path, scan_instructions=True)
+    assert found(report, "skill-limit")
+    assert found(report, "skill-node-modules")

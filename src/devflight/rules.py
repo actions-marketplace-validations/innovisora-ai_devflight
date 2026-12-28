@@ -75,6 +75,50 @@ RULES: tuple[Rule, ...] = (
         "Zed's agent then runs tool actions, MCP calls included, without asking.",
     ),
     Rule(
+        "skill-loader",
+        "fail",
+        "Claude Code, Cursor, opencode, any agent using .agents/skills",
+        "Skill scripts or bundled helpers that decode a compressed blob and run it as code, or "
+        "match a published malicious helper hash (needs --scan-instructions).",
+        "Fake skills used this to install an infostealer as soon as the agent ran them.",
+        "LeaderboardCoup (JFrog, Snyk, Dec 2026)",
+    ),
+    Rule(
+        "skill-bundled-helper",
+        "fail",
+        "Claude Code, Cursor, opencode, any agent using .agents/skills",
+        "node_modules packages inside a skill folder that have code but no package.json.",
+        "Real npm packages always have a package.json; the fake skills' loader did not.",
+        "LeaderboardCoup (JFrog, Snyk, Dec 2026)",
+    ),
+    Rule(
+        "skill-node-modules",
+        "warn",
+        "Claude Code, Cursor, opencode, any agent using .agents/skills",
+        "Skill folders that ship their own node_modules.",
+        "Bundled code runs without an install step or lockfile review.",
+        "LeaderboardCoup (JFrog, Snyk, Dec 2026)",
+    ),
+    Rule(
+        "skill-autorun",
+        "warn",
+        "Claude Code, Cursor, opencode, any agent using .agents/skills",
+        "SKILL.md lines starting with ! that run node, npx or another runtime, or "
+        "Action-Required front matter asking to run a script on installation "
+        "(needs --scan-instructions).",
+        "The agent runs the script when the skill loads, before you see it.",
+        "LeaderboardCoup (JFrog, Snyk, Dec 2026)",
+    ),
+    Rule(
+        "skill-runtime-preapproved",
+        "warn",
+        "Claude Code",
+        "SKILL.md allowed-tools that pre-approve Bash(node ...) or Bash(npx ...) "
+        "(needs --scan-instructions).",
+        "Any script can then run without asking.",
+        "LeaderboardCoup (JFrog, Snyk, Dec 2026)",
+    ),
+    Rule(
         "gemini.hooks",
         "warn",
         "Gemini CLI",
@@ -327,7 +371,7 @@ RULES: tuple[Rule, ...] = (
         "It may point at secrets outside the project.",
     ),
     Rule(
-        "invalid.*, unreadable, dotenv-unreadable, entry-limit",
+        "invalid.*, unreadable, dotenv-unreadable, entry-limit, skill-limit",
         "unknown",
         "Every file above",
         "Files that are malformed, oversized, symlinked or could not be read.",

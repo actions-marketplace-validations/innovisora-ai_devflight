@@ -16,6 +16,7 @@ from devflight.files import (
 from devflight.gitconfig import parse_gitconfig, summarize
 from devflight.host import host_metadata
 from devflight.models import Finding, Report
+from devflight.skills import scan_skills
 
 FILES = (
     (".codex/config.toml", "codex"),
@@ -60,6 +61,8 @@ INSTRUCTION_PATHS = (
     ".claude/commands",
     ".claude/agents",
     ".claude/skills",
+    ".agents/skills",
+    ".cursor/skills",
     ".gemini/commands",
     ".windsurf/rules",
     ".opencode/skills",
@@ -1179,6 +1182,71 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
             action="Read these files before letting an agent work in the project; "
             "they can steer what it runs.",
         )
+    for skills in scan_skills(root, read_contents=scan_instructions):
+        source = (
+            "LeaderboardCoup put thousands of fake skills on skills.sh (JFrog and Snyk, "
+            "Dec 2026). Skill names and contents are omitted."
+        )
+        if skills.loaders:
+            add(
+                "skill-loader",
+                "fail",
+                "Skill ships a hidden code loader",
+                f"{skills.loaders} skills ship a script or bundled helper that decodes a "
+                "compressed blob and runs it as code, or matches a published malicious helper. "
+                + source,
+                skills.path,
+                "Delete these skills; if one ever ran, treat the machine as compromised.",
+            )
+        if skills.undeclared_helpers:
+            add(
+                "skill-bundled-helper",
+                "fail",
+                "Skill bundles a package with no package.json",
+                f"{skills.undeclared_helpers} skills ship node_modules packages that have code "
+                "but no package.json, the way the fake skills hid their loader. " + source,
+                skills.path,
+                "Do not let an agent run these skills; read every bundled file first.",
+            )
+        elif skills.node_modules:
+            add(
+                "skill-node-modules",
+                "warn",
+                "Skill ships its own node_modules",
+                f"{skills.node_modules} skills carry their own node_modules folder, which an "
+                "agent runs without an install step or lockfile review. " + source,
+                skills.path,
+                "Treat these skills as untrusted until you have read the bundled code.",
+            )
+        if skills.autorun:
+            add(
+                "skill-autorun",
+                "warn",
+                "Skill tells the agent to run a script on install or load",
+                f"{skills.autorun} SKILL.md files start a script runtime with a ! line when "
+                "the skill loads, or ask for a script to run on installation without asking. "
+                + source,
+                skills.path,
+                "Read the script the skill runs before an agent loads it.",
+            )
+        if skills.runtime_preapproved:
+            add(
+                "skill-runtime-preapproved",
+                "warn",
+                "Skill pre-approves node or npx",
+                f"{skills.runtime_preapproved} SKILL.md files list Bash(node ...) or Bash(npx "
+                "...) in allowed-tools, so the agent can run any script without asking. " + source,
+                skills.path,
+                "Remove the pre-approval and approve script runs yourself.",
+            )
+        if skills.truncated:
+            add(
+                "skill-limit",
+                "unknown",
+                "Skill folder scan reached its limit",
+                "More than 64 skills are present; only the first 64 were checked.",
+                skills.path,
+            )
     soft_paths, strong_paths = scan_hidden(root, scan_targets) if scan_instructions else ([], [])
     if strong_paths or soft_paths:
         add(
@@ -1205,7 +1273,8 @@ def audit(root: Path, *, scan_instructions: bool = False) -> Report:
         f"Inspected {inspected} named project configuration files plus root dotenv and "
         ".github script metadata and workflow action names"
         + (
-            ", and scanned agent instruction text for hidden characters. "
+            ", and scanned agent instruction text for hidden characters and skill folders for "
+            "known loader patterns. "
             if scan_instructions
             else ". "
         )

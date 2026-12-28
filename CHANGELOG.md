@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.4.3 — December 28, 2026
+
+- Checks for fake agent skills like the LeaderboardCoup campaign on skills.sh (JFrog and Snyk,
+  Dec 2026), in `.claude/skills`, `.agents/skills`, `.cursor/skills` and `.opencode/skills`:
+  - A skill that bundles a `node_modules` package with code but no `package.json` fails, and a
+    skill that ships its own `node_modules` warns. These use file names only.
+  - With `--scan-instructions`: a script at the skill's top level or in `scripts/`, or a
+    top-level file of a bundled package, that decompresses a blob and runs it with
+    `runInThisContext`, or matches a helper hash JFrog published, fails; `SKILL.md` `!` commands
+    that start node, npx or another script runtime when the skill loads, `Action-Required`
+    front matter that asks for a script to run, and `allowed-tools` that pre-approve
+    `Bash(node ...)` or `Bash(npx ...)` warn.
+  - Skill folders that can't be checked completely (too many entries, unreadable, linked or
+    oversized files) are reported as `unknown`. Links are never followed.
+  - Skill names, paths below the skill folder and file contents are never reported.
+- `.agents/skills` and `.cursor/skills` are listed as agent instruction locations.
+- README examples now pin v0.4.3.
+
 ## 0.4.2 — December 21, 2026
 
 - Audit Zed project settings (`.zed/settings.json`, JSONC): `context_servers` get the same

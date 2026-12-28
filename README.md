@@ -47,10 +47,10 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.11+.
 
 ```sh
 # Fictional offline demo: no host inspection, no network.
-uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.2 devflight demo --offline
+uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.3 devflight demo --offline
 
 # Audit a checkout you are about to open in an agent.
-uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.2 devflight audit --path ./some-repo
+uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.3 devflight audit --path ./some-repo
 ```
 
 Example output for a repo with a broad allow rule, an MCP server and a `postinstall` hook:
@@ -93,7 +93,7 @@ devflight audit --path /path/to/checkout
 ```
 
 To install from a pinned source tag instead of PyPI:
-`uv tool install git+https://github.com/innovisora-ai/devflight@v0.4.2`.
+`uv tool install git+https://github.com/innovisora-ai/devflight@v0.4.3`.
 
 `audit` launches **no subprocesses**, makes no network calls, and executes no hooks,
 MCP servers, build backends or project scripts. It checks a defined set of project files:
@@ -111,6 +111,7 @@ MCP servers, build backends or project scripts. It checks a defined set of proje
 | Codex custom `model_providers` | A project that points model traffic at its own endpoint |
 | VS Code workspace settings and tasks (JSONC) | `chat.tools.autoApprove`, terminal auto-approve, automatic tasks and `runOn: folderOpen` |
 | Dev containers (`.devcontainer/devcontainer.json`, `.devcontainer.json`) | `initializeCommand` (runs on the host), privileged mode and lifecycle commands |
+| Fake agent skills (`.claude/skills`, `.agents/skills`, `.cursor/skills`, `.opencode/skills`) | Skills that bundle their own `node_modules`, or a package with code but no `package.json` (by name only); with `--scan-instructions`, hidden code loaders, `!` commands that start node, npx or another script runtime on load, `Action-Required` run orders and `allowed-tools` that pre-approve node or npx. Skill names and contents are never shown |
 | Hidden Unicode in agent instructions (opt-in: `--scan-instructions`) | Counts of bidi controls, tag characters and zero-width characters per file; the text is never printed |
 | npm install lifecycle hooks | Declared root hooks that can execute during installs; no script is run |
 | Python `backend-path` | Building may load repository code; the backend is not evaluated |
@@ -229,7 +230,7 @@ coverage notes; that means no failure was found on the inspected surfaces, not t
 checkout or workstation is secure. The fictional demo always returns `0`:
 
 ```sh
-uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.2 devflight demo --offline
+uvx --from git+https://github.com/innovisora-ai/devflight@v0.4.3 devflight demo --offline
 ```
 
 ## Run it in GitHub Actions and pre-commit
@@ -250,7 +251,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: innovisora-ai/devflight@v0.4.2
+      - uses: innovisora-ai/devflight@v0.4.3
         with:
           fail-on: warn          # default: fail
           # upload-sarif: 'false' # skip code scanning upload
@@ -264,7 +265,7 @@ To check before each commit with [pre-commit](https://pre-commit.com/):
 ```yaml
 repos:
   - repo: https://github.com/innovisora-ai/devflight
-    rev: v0.4.2
+    rev: v0.4.3
     hooks:
       - id: devflight-audit
 ```
